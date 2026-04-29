@@ -10,6 +10,60 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+# Configure pytesseract for Linux BEFORE any other imports
+import platform
+import shutil
+import subprocess
+
+if platform.system() == "Linux":
+    tesseract_cmd = shutil.which("tesseract") or "/usr/bin/tesseract"
+    os.environ["PYTESSERACT_CMD"] = tesseract_cmd
+    
+    # Find and set TESSDATA_PREFIX for Linux
+    tessdata_prefix = None
+    try:
+        # Try to find tessdata directory by querying tesseract directly
+        result = subprocess.run(
+            [tesseract_cmd, "--version"], 
+            capture_output=True, 
+            text=True, 
+            timeout=5
+        )
+        # Parse output to find tessdata path
+        for line in (result.stdout + result.stderr).split('\n'):
+            if 'tessdata' in line.lower():
+                # Extract path from line like: "tessdata directory: /path/to/tessdata"
+                if ':' in line:
+                    possible_path = line.split(':', 1)[1].strip()
+                    if Path(possible_path).exists():
+                        tessdata_prefix = possible_path
+                        break
+    except Exception as e:
+        logging.debug(f"Failed to query tesseract for tessdata: {e}")
+    
+    # If not found via query, try common paths
+    if not tessdata_prefix:
+        for tessdata_dir in [
+            "/usr/share/tesseract-ocr/5/tessdata",
+            "/usr/share/tesseract-ocr/tessdata",
+            "/usr/share/tesseract-ocr/4.00/tessdata",
+            "/usr/local/share/tessdata",
+            "/opt/homebrew/share/tessdata",  # macOS homebrew
+            Path(tesseract_cmd).parent.parent / "share" / "tessdata",
+        ]:
+            if Path(tessdata_dir).exists():
+                tessdata_prefix = str(tessdata_dir)
+                break
+    
+    # Final fallback
+    if tessdata_prefix:
+        os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+        logging.info(f"Set TESSDATA_PREFIX to: {tessdata_prefix}")
+    else:
+        # Try parent of tessdata if we find just tessdata file
+        os.environ["TESSDATA_PREFIX"] = "/usr/share/tesseract-ocr/"
+        logging.warning(f"Could not find tessdata directory, using fallback: {os.environ['TESSDATA_PREFIX']}")
+
 import numpy as np
 from talon import Context, Module, actions, app, cron, ctrl, fs, screen, settings, ui
 from talon.canvas import Canvas, MouseEvent
@@ -18,6 +72,144 @@ from talon.types import rect
 
 from .scroll_detection import BoundingBox, ScrollResult, detect_scroll
 from .timestamped_captures import TextRange, TimestampedText
+
+try:
+    from talon.experimental import ocr
+except ImportError:
+    ocr = None
+
+# Patch pytesseract for Linux BEFORE importing screen_ocr
+if platform.system() == "Linux":
+    try:
+        import pytesseract
+        import subprocess as subprocess_module
+        
+        tesseract_cmd = shutil.which("tesseract") or "/usr/bin/tesseract"
+        tessdata_prefix = "/usr/share/tesseract-ocr/5/tessdata"
+        
+        # Set environment FIRST and AGGRESSIVELY
+        os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+        os.environ["PYTESSERACT_CMD"] = tesseract_cmd
+        
+        # Force set pytesseract command
+        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+        
+        # Clear ALL caches
+        for attr in ['_tesseract_version', '__TESSERACT_CMD', '_tesseract_cmd', '_cache']:
+            if hasattr(pytesseract.pytesseract, attr):
+                try:
+                    setattr(pytesseract.pytesseract, attr, None)
+                except:
+                    pass
+        
+        # Patch get_tesseract_version to ignore caching
+        original_get_tesseract_version = pytesseract.pytesseract.get_tesseract_version
+        
+        def patched_get_tesseract_version(cached=True):
+            os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+            try:
+                return original_get_tesseract_version(cached=False)
+            except Exception as e:
+                logging.error(f"get_tesseract_version failed: {e}")
+                raise
+        
+        pytesseract.pytesseract.get_tesseract_version = patched_get_tesseract_version
+        
+        # Patch subprocess.Popen to intercept and fix command arguments
+        original_popen = subprocess_module.Popen
+        
+        def patched_popen(args, *pargs, **kwargs):
+            # If this is a tesseract call, fix the tessdata path
+            if isinstance(args, (list, tuple)) and len(args) > 0 and 'tesseract' in str(args[0]):
+                args = list(args)
+                
+                # Find and replace Windows tessdata path with Linux path
+                new_args = []
+                i = 0
+                while i < len(args):
+                    arg = args[i]
+                    
+                    if arg == '--tessdata-dir' and i + 1 < len(args):
+                        # Keep the flag and replace the next argument (Windows path) with Linux path
+                        new_args.append(arg)
+                        new_args.append(tessdata_prefix)
+                        i += 2  # Skip both the flag and the old path
+                    else:
+                        new_args.append(arg)
+                        i += 1
+                
+                # Ensure --tessdata-dir is set to Linux path if it wasn't in the original
+                if '--tessdata-dir' not in new_args:
+                    new_args.extend(['--tessdata-dir', tessdata_prefix])
+                
+                args = new_args
+                logging.debug(f"Patched tesseract command: {args}")
+            
+            # Ensure environment variables are set
+            env = kwargs.get('env')
+            if env is None:
+                env = os.environ.copy()
+            else:
+                env = env.copy() if hasattr(env, 'copy') else dict(env)
+            
+            env['TESSDATA_PREFIX'] = tessdata_prefix
+            env['PYTESSERACT_CMD'] = tesseract_cmd
+            kwargs['env'] = env
+            
+            return original_popen(args, *pargs, **kwargs)
+        
+        subprocess_module.Popen = patched_popen
+        
+        # Also patch run_tesseract
+        original_run_tesseract = pytesseract.pytesseract.run_tesseract
+        
+        def patched_run_tesseract(*args, **kwargs):
+            os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+            return original_run_tesseract(*args, **kwargs)
+        
+        pytesseract.pytesseract.run_tesseract = patched_run_tesseract
+        
+        # Patch run_and_get_output if it exists
+        if hasattr(pytesseract.pytesseract, 'run_and_get_output'):
+            original_run_and_get = pytesseract.pytesseract.run_and_get_output
+            
+            def patched_run_and_get(*args, **kwargs):
+                os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+                pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+                return original_run_and_get(*args, **kwargs)
+            
+            pytesseract.pytesseract.run_and_get_output = patched_run_and_get
+        
+        # Force call get_tesseract_version to clear cache
+        try:
+            pytesseract.pytesseract.get_tesseract_version()
+            logging.info(f"Patched pytesseract for Linux: cmd={tesseract_cmd}, tessdata={tessdata_prefix}")
+        except Exception as e:
+            logging.error(f"Failed to verify pytesseract: {e}", exc_info=True)
+            
+    except Exception as e:
+        logging.error(f"Failed to patch pytesseract: {e}", exc_info=True)
+
+# Adjust path to search adjacent package directories. Prefixed with dot to avoid
+# Talon running them itself. Append to search path so that faster binary
+# packages can be used instead if available.
+subtree_dir = Path(__file__).parent / ".subtrees"
+package_paths = [
+    str(subtree_dir / "gaze-ocr"),
+    str(subtree_dir / "screen-ocr"),
+    str(subtree_dir / "rapidfuzz/src"),
+]
+saved_path = sys.path.copy()
+try:
+    sys.path.extend([path for path in package_paths if path not in sys.path])
+    import gaze_ocr
+    import screen_ocr  # dependency of gaze-ocr
+    from gaze_ocr import talon_adapter
+finally:
+    # Restore the unmodified path.
+    sys.path = saved_path.copy()
 
 try:
     from talon.experimental import ocr
