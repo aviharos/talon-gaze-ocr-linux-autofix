@@ -1,6 +1,8 @@
 import numpy as np
 import pytesseract
 import six
+import platform
+import shutil
 from PIL import Image
 from skimage import filters, morphology, transform  # type: ignore[import-not-found]
 
@@ -19,12 +21,16 @@ class TesseractBackend(_base.OcrBackend):
         shift_channels: bool = False,
         debug_image_callback=None,
     ):
-        self.tesseract_data_path = (
-            tesseract_data_path or r"C:\Program Files\Tesseract-OCR\tessdata"
-        )
-        self.tesseract_command = (
-            tesseract_command or r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-        )
+        # Detect platform and set appropriate defaults
+        if platform.system() == "Linux":
+            default_data_path = "/usr/share/tesseract-ocr/5/tessdata"
+            default_command = shutil.which("tesseract") or "/usr/bin/tesseract"
+        else:
+            default_data_path = r"C:\Program Files\Tesseract-OCR\tessdata"
+            default_command = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+        
+        self.tesseract_data_path = tesseract_data_path or default_data_path
+        self.tesseract_command = tesseract_command or default_command
         if threshold_function == "otsu":
             self.threshold_function = lambda data: filters.threshold_otsu(data)
         elif threshold_function == "local_otsu":

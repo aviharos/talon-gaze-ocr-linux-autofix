@@ -64,20 +64,6 @@ if platform.system() == "Linux":
         os.environ["TESSDATA_PREFIX"] = "/usr/share/tesseract-ocr/"
         logging.warning(f"Could not find tessdata directory, using fallback: {os.environ['TESSDATA_PREFIX']}")
 
-import numpy as np
-from talon import Context, Module, actions, app, cron, ctrl, fs, screen, settings, ui
-from talon.canvas import Canvas, MouseEvent
-from talon.skia.typeface import Fontstyle, Typeface
-from talon.types import rect
-
-from .scroll_detection import BoundingBox, ScrollResult, detect_scroll
-from .timestamped_captures import TextRange, TimestampedText
-
-try:
-    from talon.experimental import ocr
-except ImportError:
-    ocr = None
-
 # Patch pytesseract for Linux BEFORE importing screen_ocr
 if platform.system() == "Linux":
     try:
@@ -85,7 +71,7 @@ if platform.system() == "Linux":
         import subprocess as subprocess_module
         
         tesseract_cmd = shutil.which("tesseract") or "/usr/bin/tesseract"
-        tessdata_prefix = "/usr/share/tesseract-ocr/5/tessdata"
+        tessdata_prefix = os.environ.get("TESSDATA_PREFIX", "/usr/share/tesseract-ocr/5/tessdata")
         
         # Set environment FIRST and AGGRESSIVELY
         os.environ["TESSDATA_PREFIX"] = tessdata_prefix
@@ -192,6 +178,21 @@ if platform.system() == "Linux":
     except Exception as e:
         logging.error(f"Failed to patch pytesseract: {e}", exc_info=True)
 
+import numpy as np
+from talon import Context, Module, actions, app, cron, ctrl, fs, screen, settings, ui
+from talon.canvas import Canvas, MouseEvent
+from talon.skia.typeface import Fontstyle, Typeface
+from talon.types import rect
+
+from .scroll_detection import BoundingBox, ScrollResult, detect_scroll
+from .timestamped_captures import TextRange, TimestampedText
+
+try:
+    from talon.experimental import ocr
+except ImportError:
+    ocr = None
+
+
 # Adjust path to search adjacent package directories. Prefixed with dot to avoid
 # Talon running them itself. Append to search path so that faster binary
 # packages can be used instead if available.
@@ -215,25 +216,6 @@ try:
     from talon.experimental import ocr
 except ImportError:
     ocr = None
-
-# Adjust path to search adjacent package directories. Prefixed with dot to avoid
-# Talon running them itself. Append to search path so that faster binary
-# packages can be used instead if available.
-subtree_dir = Path(__file__).parent / ".subtrees"
-package_paths = [
-    str(subtree_dir / "gaze-ocr"),
-    str(subtree_dir / "screen-ocr"),
-    str(subtree_dir / "rapidfuzz/src"),
-]
-saved_path = sys.path.copy()
-try:
-    sys.path.extend([path for path in package_paths if path not in sys.path])
-    import gaze_ocr
-    import screen_ocr  # dependency of gaze-ocr
-    from gaze_ocr import talon_adapter
-finally:
-    # Restore the unmodified path.
-    sys.path = saved_path.copy()
 
 mod = Module()
 ctx = Context()
