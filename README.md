@@ -39,8 +39,25 @@ Required Python packages:
   packages can be used.)
 
 Note: This installation process is for Windows and Mac. Linux is not officially
-supported because Talon does not provide an OCR API. You may be able to get this
-working using Tesseract, but this configuration is not tested by the author.
+supported because Talon does not provide an OCR API.
+
+## Ubuntu Linux - additional installation steps
+You need to install dependencies yourself.
+
+The repository patches all calls to tesseract to replace the Windows paths to the Linux paths.
+
+```bash
+# install dependencies system wide
+sudo apt install tesseract-ocr libtesseract-dev libleptonica-dev pkg-config
+
+# WARNING: The following commands might have side effects, but so far I didn't observe problems
+# install the necessary dependencies into the python environment of talon
+# replace `~/talon` with the directory in which you installed talon
+~/talon/resources/python/bin/python3 -m pip install pytesseract
+~/talon/resources/python/bin/python3 -m pip install screen-ocr[tesseract]
+
+# check out this branch of the repository
+```
 
 ## Features:
 
