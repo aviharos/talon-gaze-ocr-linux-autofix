@@ -43,17 +43,23 @@ if platform.system() == "Linux":
     
     # If not found via query, try common paths
     if not tessdata_prefix:
-        for tessdata_dir in [
-            "/usr/share/tesseract-ocr/5/tessdata",
-            "/usr/share/tesseract-ocr/tessdata",
-            "/usr/share/tesseract-ocr/4.00/tessdata",
-            "/usr/local/share/tessdata",
-            "/opt/homebrew/share/tessdata",  # macOS homebrew
-            Path(tesseract_cmd).parent.parent / "share" / "tessdata",
+        for data_dir in [
+            "/usr/share/",
+            "/usr/local/share",
+            "/opt/homebrew/share",  # macOS homebrew
+            Path(tesseract_cmd).resolve().parent.parent / "share",
+            *os.environ.get("XDG_DATA_DIRS", [])
         ]:
-            if Path(tessdata_dir).exists():
-                tessdata_prefix = str(tessdata_dir)
-                break
+            for tesseract_data_dir in [
+                "",
+                "tesseract-ocr",
+                "tesseract-ocr/4",
+                "tesseract-ocr/5",
+            ]:
+                tessdata_dir = Path(data_dir) / tesseract_data_dir / "tessdata"
+                if Path(tessdata_dir).exists():
+                    tessdata_prefix = str(tessdata_dir)
+                    break
     
     # Final fallback
     if tessdata_prefix:
