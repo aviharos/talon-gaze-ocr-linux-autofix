@@ -50,6 +50,7 @@ if platform.system() == "Linux":
             Path(tesseract_cmd).resolve().parent.parent / "share",
             "/usr/share/",
             "/usr/local/share",
+            "/home/linuxbrew/.linuxbrew/share",  # linuxbrew
             "/opt/homebrew/share",  # macOS homebrew
             *os.environ.get("XDG_DATA_DIRS", [])
         ]:
