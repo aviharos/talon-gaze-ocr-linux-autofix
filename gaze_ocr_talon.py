@@ -16,7 +16,10 @@ import shutil
 import subprocess
 
 if platform.system() == "Linux":
-    tesseract_cmd = shutil.which("tesseract") or "/usr/bin/tesseract"
+    tesseract_cmd = os.environ.get(
+        "PYTESSERACT_CMD",
+        shutil.which("tesseract") or "/usr/bin/tesseract"
+    )
     os.environ["PYTESSERACT_CMD"] = tesseract_cmd
     
     # Find and set TESSDATA_PREFIX for Linux
@@ -44,10 +47,10 @@ if platform.system() == "Linux":
     # If not found via query, try common paths
     if not tessdata_prefix:
         for data_dir in [
+            Path(tesseract_cmd).resolve().parent.parent / "share",
             "/usr/share/",
             "/usr/local/share",
             "/opt/homebrew/share",  # macOS homebrew
-            Path(tesseract_cmd).resolve().parent.parent / "share",
             *os.environ.get("XDG_DATA_DIRS", [])
         ]:
             for tesseract_data_dir in [
