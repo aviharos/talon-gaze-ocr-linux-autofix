@@ -13,7 +13,7 @@ installed as a sibling in the same directory.
 
 `git clone` this repo into your Talon user scripts folder. If you are on Talon
 Beta, switch to the "beta" branch (add flag `-b beta`) to take advantage of
-beta-only features. 
+beta-only features.
 
 If you use [Talon HUD](https://github.com/chaosparrot/talon_hud), consider
 setting `user.talon_hud_allows_capture = false` to make the HUD invisible to OCR
@@ -41,20 +41,29 @@ Required Python packages:
 Note: This installation process is for Windows and Mac. Linux is not officially
 supported because Talon does not provide an OCR API.
 
-## Ubuntu Linux - additional installation steps
-You need to install dependencies yourself.
+## Linux - additional installation steps
+You need to install tesseract-ocr to your system yourself. See the [pytesseract INSTALLATION section for details](https://pypi.org/project/pytesseract/)
+
+If the code is unable to find the correct tesseract binary and tessdata directory, (as indicated by incorrect paths or errors in the talon log) you will have to pass them as environment variables into talon's environment (for example through your system or desktop environment variables).
+These variables are (with examples):
+
+```bash
+PYTESSERACT_CMD="/usr/bin/tesseract"
+TESSDATA_PREFIX="/usr/share/tesseract-ocr/tessdata"
+```
+
+For Ubuntu/Debian:
+```bash
+sudo apt install tesseract-ocr
+```
 
 The repository patches all calls to tesseract to replace the Windows paths to the Linux paths.
 
+All OSes need  `pytesseract`  in the talon environment:
 ```bash
-# install dependencies system wide
-sudo apt install tesseract-ocr libtesseract-dev libleptonica-dev pkg-config
-
 # WARNING: The following commands might have side effects, but so far I didn't observe problems
 # install the necessary dependencies into the python environment of talon
-# replace `~/talon` with the directory in which you installed talon
-~/talon/resources/python/bin/python3 -m pip install pytesseract
-~/talon/resources/python/bin/python3 -m pip install screen-ocr[tesseract]
+~/.talon/bin/pip install pytesseract 'screen-ocr[tesseract]'
 
 # check out this branch of the repository
 ```
@@ -128,7 +137,7 @@ tag(): user.browser_smooth_scrolling_disabled
 - Dragon recognition timestamps are slightly off, leading to lower accuracy
   especially during text selection. Works best with Conformer.
 - Text selection only works in apps that support shift-click to select (vs.
-  dragging), which excludes some PDF viewers. 
+  dragging), which excludes some PDF viewers.
 - See the [issue tracker](https://github.com/wolfmanstout/talon-gaze-ocr/issues)
   for bugs that have been discovered.
 
